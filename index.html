@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI DocuExtract</title>
+    <!-- AI DocuExtract v1.55 -->
     
     <!-- Tailwind CSS (デザイン用) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -748,6 +749,12 @@
             setQuoteData(prev => ({ ...prev, [field]: value }));
           };
 
+          // 金額に小数点以下がある場合のみ、丸め処理設定（切り上げ単位）に従って丸める
+          const roundQuotePrice = (value, target) => {
+            if (!target || Number.isInteger(value)) return value;
+            return Math.ceil(value / target) * target;
+          };
+
           const handleQuoteItemChange = (index, field, value) => {
             setQuoteData(prev => {
               const newItems = [...prev.items];
@@ -755,7 +762,7 @@
               if (field === 'quantity' || field === 'unit_price') {
                 const q = updatedItem.quantity || 0;
                 const up = updatedItem.unit_price || 0;
-                updatedItem.price = q * up;
+                updatedItem.price = roundQuotePrice(q * up, quoteSettings.roundTarget);
               }
               if (field === 'unit_price') {
                 updatedItem.base_unit_price = value;
@@ -774,11 +781,21 @@
                 if (target > 0) calcPrice = Math.ceil(calcPrice / target) * target;
                 
                 const q = item.quantity || 0;
-                return { ...item, unit_price: calcPrice, price: q * calcPrice };
+                return { ...item, unit_price: calcPrice, price: roundQuotePrice(q * calcPrice, target) };
               });
               return { ...prev, items: newItems };
             });
             setToastMessage("単価を再計算し、金額を更新しました。");
+            setTimeout(() => setToastMessage(null), 3000);
+          };
+
+          // 明細を正として総額を修正: 明細合計を総額の基準にし、抽出元合計との不一致警告を解消する
+          const confirmQuoteDetailTotal = () => {
+            setQuoteData(prev => {
+              const sum = prev.items.reduce((acc, item) => acc + (item.price || 0), 0);
+              return { ...prev, original_total: sum };
+            });
+            setToastMessage("明細を正として、明細合計から総額を修正しました。");
             setTimeout(() => setToastMessage(null), 3000);
           };
 
@@ -1826,7 +1843,7 @@
                     <h1 className="text-2xl font-bold text-gray-900 flex items-baseline gap-2">
                       <FaIcon name="file-excel" className="text-blue-600" size={24} />
                       AI DocuExtract
-                      <span className="text-sm font-medium text-gray-400 ml-1 bg-gray-100 px-2 py-0.5 rounded-full">v1.53</span>
+                      <span className="text-sm font-medium text-gray-400 ml-1 bg-gray-100 px-2 py-0.5 rounded-full">v1.55</span>
                     </h1>
                   </div>
                   <div className="flex items-center gap-4">
@@ -2114,7 +2131,9 @@
                            <div>
                              <p className="text-sm text-red-800 font-bold">抽出元の合計金額（¥{originalTotal.toLocaleString()}）と計算結果が一致していません。</p>
                              <p className="text-xs text-red-600 mt-0.5">金額のみ記載されている行の抜け漏れや、単価・数量の誤りがないか明細をご確認ください。</p>
+                             <p className="text-xs text-red-600 mt-0.5">明細が正しい場合は、右のボタンで明細合計（小計 ¥{quoteTotalAmount.toLocaleString()}）を総額として修正できます。</p>
                            </div>
+                           <button onClick={confirmQuoteDetailTotal} className="ml-auto shrink-0 px-3 py-1.5 bg-white text-red-700 border border-red-300 rounded-lg text-xs font-bold hover:bg-red-100 flex items-center gap-1"><FaIcon name="check" size={12} /> 明細を正として総額を修正</button>
                          </div>
                        )}
 
